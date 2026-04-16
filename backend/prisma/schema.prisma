@@ -1,0 +1,340 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ===================== ENUMS =====================
+
+enum UserStatus {
+  active
+  inactive
+  suspended
+}
+
+enum TaskStatus {
+  pending
+  in_progress
+  completed
+  cancelled
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+}
+
+enum AppointmentStatus {
+  scheduled
+  completed
+  cancelled
+  postponed
+}
+
+enum EmployeeStatus {
+  active
+  inactive
+}
+
+enum VehicleStatus {
+  active
+  inactive
+  maintenance
+}
+
+enum TransactionType {
+  transfer
+  expense
+  custody
+}
+
+enum NotificationType {
+  employee_expiry
+  vehicle_expiry
+  appointment_reminder
+  task_reminder
+  system
+}
+
+enum InventoryItemStatus {
+  available
+  unavailable
+}
+
+// ===================== MODELS =====================
+
+model Role {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique @db.VarChar(50)
+  nameAr      String?          @db.VarChar(50)
+  description String?          @db.VarChar(255)
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement())
+  key         String           @unique @db.VarChar(100)
+  nameAr      String?          @db.VarChar(100)
+  module      String           @db.VarChar(50)
+  description String?          @db.VarChar(255)
+  createdAt   DateTime         @default(now())
+
+  roles       RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           Int        @id @default(autoincrement())
+  roleId       Int
+  permissionId Int
+  createdAt    DateTime   @default(now())
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id            Int        @id @default(autoincrement())
+  fullName      String     @db.VarChar(100)
+  email         String     @unique @db.VarChar(100)
+  phone         String?    @db.VarChar(20)
+  password      String     @db.VarChar(255)
+  avatar        String?    @db.VarChar(255)
+  roleId        Int
+  status        UserStatus @default(active)
+  lastLoginAt   DateTime?
+  refreshToken  String?    @db.Text
+  deletedAt     DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  role          Role       @relation(fields: [roleId], references: [id])
+
+  tasks              Task[]         @relation("TaskAssignee")
+  createdTasks       Task[]         @relation("TaskCreator")
+  appointments       Appointment[]  @relation("AppointmentCreator")
+  transactions       FinancialTransaction[] @relation("TransactionCreator")
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+
+  @@index([email])
+  @@index([roleId])
+  @@index([status])
+  @@map("users")
+}
+
+model Task {
+  id          Int          @id @default(autoincrement())
+  title       String       @db.VarChar(200)
+  description String?      @db.Text
+  assignedToId Int?
+  status      TaskStatus   @default(pending)
+  priority    TaskPriority @default(medium)
+  dueDate     DateTime?
+  notes       String?      @db.Text
+  createdById Int
+  deletedAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  assignedTo  User?        @relation("TaskAssignee", fields: [assignedToId], references: [id])
+  createdBy   User         @relation("TaskCreator", fields: [createdById], references: [id])
+
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+  @@index([dueDate])
+  @@map("tasks")
+}
+
+model Appointment {
+  id              Int               @id @default(autoincrement())
+  personName      String            @db.VarChar(100)
+  appointmentDate DateTime          @db.Date
+  appointmentTime String?           @db.VarChar(10)
+  doctorName      String?           @db.VarChar(100)
+  department      String?           @db.VarChar(100)
+  location        String?           @db.VarChar(200)
+  notes           String?           @db.Text
+  status          AppointmentStatus @default(scheduled)
+  createdById     Int
+  deletedAt       DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  createdBy       User              @relation("AppointmentCreator", fields: [createdById], references: [id])
+
+  @@index([appointmentDate])
+  @@index([status])
+  @@map("appointments")
+}
+
+model Employee {
+  id                        Int            @id @default(autoincrement())
+  fullName                  String         @db.VarChar(100)
+  profession                String?        @db.VarChar(100)
+  nationalIdOrIqamaNumber   String?        @db.VarChar(30)
+  iqamaExpiryDate           DateTime?      @db.Date
+  medicalInsuranceExpiryDate DateTime?     @db.Date
+  photo                     String?        @db.VarChar(255)
+  nationality               String?        @db.VarChar(50)
+  joiningDate               DateTime?      @db.Date
+  employeeCode              String?        @db.VarChar(30)
+  phone                     String?        @db.VarChar(20)
+  emergencyContact          String?        @db.VarChar(20)
+  notes                     String?        @db.Text
+  status                    EmployeeStatus @default(active)
+  deletedAt                 DateTime?
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+
+  @@index([status])
+  @@index([iqamaExpiryDate])
+  @@index([medicalInsuranceExpiryDate])
+  @@map("employees")
+}
+
+model Vehicle {
+  id                          Int           @id @default(autoincrement())
+  vehicleNameOrModel          String        @db.VarChar(100)
+  vehicleImage                String?       @db.VarChar(255)
+  registrationExpiryDate      DateTime?     @db.Date
+  insuranceExpiryDate         DateTime?     @db.Date
+  periodicInspectionExpiryDate DateTime?    @db.Date
+  plateNumber                 String?       @db.VarChar(30)
+  brand                       String?       @db.VarChar(50)
+  year                        Int?
+  color                       String?       @db.VarChar(30)
+  chassisNumber               String?       @db.VarChar(50)
+  notes                       String?       @db.Text
+  status                      VehicleStatus @default(active)
+  deletedAt                   DateTime?
+  createdAt                   DateTime      @default(now())
+  updatedAt                   DateTime      @updatedAt
+
+  @@index([status])
+  @@index([registrationExpiryDate])
+  @@index([insuranceExpiryDate])
+  @@index([periodicInspectionExpiryDate])
+  @@map("vehicles")
+}
+
+model FinancialTransaction {
+  id                  Int             @id @default(autoincrement())
+  type                TransactionType
+  amount              Decimal         @db.Decimal(12, 2)
+  transactionDate     DateTime        @db.Date
+  category            String?         @db.VarChar(100)
+  sourceOrDestination String?         @db.VarChar(200)
+  notes               String?         @db.Text
+  attachment          String?         @db.VarChar(255)
+  createdById         Int
+  deletedAt           DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  createdBy           User            @relation("TransactionCreator", fields: [createdById], references: [id])
+
+  @@index([type])
+  @@index([transactionDate])
+  @@index([createdById])
+  @@map("financial_transactions")
+}
+
+model InventoryCategory {
+  id        Int              @id @default(autoincrement())
+  name      String           @db.VarChar(100)
+  notes     String?          @db.Text
+  deletedAt DateTime?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  items     InventoryItem[]
+
+  @@map("inventory_categories")
+}
+
+model InventoryItem {
+  id         Int                 @id @default(autoincrement())
+  name       String              @db.VarChar(150)
+  quantity   Int                 @default(0)
+  minStock   Int?
+  unit       String?             @db.VarChar(30)
+  categoryId Int
+  notes      String?             @db.Text
+  status     InventoryItemStatus @default(available)
+  deletedAt  DateTime?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  category   InventoryCategory   @relation(fields: [categoryId], references: [id])
+
+  @@index([categoryId])
+  @@index([status])
+  @@map("inventory_items")
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  title     String           @db.VarChar(200)
+  body      String?          @db.Text
+  type      NotificationType @default(system)
+  relatedId String?          @db.VarChar(50)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique @db.VarChar(100)
+  value     String?  @db.Text
+  group     String?  @db.VarChar(50)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([group])
+  @@map("settings")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  action    String   @db.VarChar(50)
+  module    String   @db.VarChar(50)
+  recordId  String?  @db.VarChar(50)
+  details   String?  @db.Text
+  ipAddress String?  @db.VarChar(50)
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([module])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
